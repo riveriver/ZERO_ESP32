@@ -1,4 +1,10 @@
 #include <Arduino.h>
+#include <Adafruit_NeoPixel.h>
+
+static const uint8_t neopixel_pin = 21; 
+static const uint8_t neopixel_count = 1;
+static const uint8_t neopixel_brightness = 10; // 0-255，较低亮度
+Adafruit_NeoPixel neopixel(neopixel_count, neopixel_pin, NEO_GRB + NEO_KHZ800);
 
 // 打印芯片信息，变量命名为小写加下划线
 void print_chip_info() {
@@ -18,14 +24,60 @@ void print_chip_info() {
   Serial.print("free_heap: "); Serial.println(free_heap);
 }
 
+// 心跳任务：RGB 灯以绿色闪烁，1s 开 / 1s 关
+void heartbeat_task(void* pvParameters) {
+  (void) pvParameters;
+  for (;;) {
+    // 开：绿色
+    neopixel.setPixelColor(0, neopixel.Color(0, 255, 0));
+    neopixel.show();
+    vTaskDelay(pdMS_TO_TICKS(1000));
+
+    // 关：黑色
+    neopixel.setPixelColor(0, neopixel.Color(0, 0, 0));
+    neopixel.show();
+    vTaskDelay(pdMS_TO_TICKS(1000));
+  }
+}
+
+// 用户任务：每 5 秒打印芯片信息和 MAC
+void user_task(void* pvParameters) {
+  (void) pvParameters;
+  for (;;) {
+    print_chip_info();
+    Serial.println();
+    vTaskDelay(pdMS_TO_TICKS(5000));
+  }
+}
+
 void setup() {
   Serial.begin(115200);
   delay(1000);
   Serial.println("Serial initialized");
+
+  neopixel.begin();
+  neopixel.setBrightness(neopixel_brightness);
+  neopixel.show();
+
+  xTaskCreatePinnedToCore(
+    heartbeat_task,
+    "heartbeat",
+    2048,
+    NULL,
+    1,
+    NULL,
+    1
+  );
+
+  xTaskCreatePinnedToCore(
+    user_task,
+    "user_task",
+    4096,
+    NULL,
+    1,
+    NULL,
+    0
+  );
 }
 
-void loop() {
-  print_chip_info();
-  Serial.println();
-  delay(5000); // 每 5 秒打印一次
-}
+void loop() {}
