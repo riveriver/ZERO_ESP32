@@ -40,14 +40,16 @@ void heartbeat_task(void* pvParameters) {
   }
 }
 
-// 用户任务：每 5 秒打印芯片信息和 MAC
 void user_task(void* pvParameters) {
   (void) pvParameters;
+  ledcSetup(0, 5000, 8);
+  ledcAttachPin(12, 0);
+  int dutyCycle = 128;
   for (;;) {
-    print_chip_info();
-    Serial.println();
-    vTaskDelay(pdMS_TO_TICKS(5000));
-  }
+      ledcWrite(0, dutyCycle);
+      vTaskDelay(pdMS_TO_TICKS(10));
+      Serial.println(dutyCycle);
+    }
 }
 
 void setup() {
