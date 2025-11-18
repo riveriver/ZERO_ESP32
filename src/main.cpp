@@ -1,65 +1,77 @@
 #include <Arduino.h>
-#include <Adafruit_NeoPixel.h>
+#include "WESHARE_ESP32S3_ETH_POE.hpp"
+#include "BlackBox.hpp"
+#include "StepperDrv.hpp"
 
-static const uint8_t neopixel_pin = 21; 
-static const uint8_t neopixel_count = 1;
-static const uint8_t neopixel_brightness = 10; // 0-255，较低亮度
-Adafruit_NeoPixel neopixel(neopixel_count, neopixel_pin, NEO_GRB + NEO_KHZ800);
+// Button pins
+constexpr int32_t BUTTON_UP  = 16;
+constexpr int32_t BUTTON_DOWN  = 18;
 
-// 打印芯片信息，变量命名为小写加下划线
-void print_chip_info() {
-  String chip_model = ESP.getChipModel();
-  int chip_revision = ESP.getChipRevision();
-  int cpu_freq_mhz = ESP.getCpuFreqMHz();
-  int chip_cores = ESP.getChipCores();
-  uint32_t flash_size = ESP.getFlashChipSize();
-  uint32_t free_heap = ESP.getFreeHeap();
 
-  Serial.println("---- chip info ----");
-  Serial.print("chip_model: "); Serial.println(chip_model);
-  Serial.print("chip_revision: "); Serial.println(chip_revision);
-  Serial.print("cpu_freq_mhz: "); Serial.println(cpu_freq_mhz);
-  Serial.print("chip_cores: "); Serial.println(chip_cores);
-  Serial.print("flash_size: "); Serial.println(flash_size);
-  Serial.print("free_heap: "); Serial.println(free_heap);
-}
-
-// 心跳任务：RGB 灯以绿色闪烁，1s 开 / 1s 关
 void heartbeat_task(void* pvParameters) {
   (void) pvParameters;
+  led_init_heartbeat();
   for (;;) {
-    // 开：绿色
-    neopixel.setPixelColor(0, neopixel.Color(0, 255, 0));
-    neopixel.show();
-    vTaskDelay(pdMS_TO_TICKS(1000));
-
-    // 关：黑色
-    neopixel.setPixelColor(0, neopixel.Color(0, 0, 0));
-    neopixel.show();
+    led_update_heartbeat();
     vTaskDelay(pdMS_TO_TICKS(1000));
   }
 }
 
+StepperDrv stepper(1, 8, 400); // channel 1, 8-bit, 400 steps/rev
 void user_task(void* pvParameters) {
   (void) pvParameters;
-  ledcSetup(0, 5000, 8);
-  ledcAttachPin(12, 0);
-  int dutyCycle = 128;
+  // initialize stepper
+  stepper.begin();
+  stepper.setEnabled(true);
+  stepper.setDirection(true); // set desired direction
+  stepper.setRPM(30.0f); // 30 RPM
+
+  // configure buttons as input with internal pull-up
+  pinMode(BUTTON_UP, INPUT_PULLUP);
+  pinMode(BUTTON_DOWN, INPUT_PULLUP);
+
+  // runtime state to avoid redundant start/stop calls
+  bool isRunning = false;
+  bool lastDir = true;
+
   for (;;) {
-      ledcWrite(0, dutyCycle);
-      vTaskDelay(pdMS_TO_TICKS(10));
-      Serial.println(dutyCycle);
+    int upState = digitalRead(BUTTON_UP);
+    int downState = digitalRead(BUTTON_DOWN);
+
+    bool upPressed = (upState == LOW);   // active low
+    bool downPressed = (downState == LOW);
+
+    // Control logic: UP -> clockwise (dir = true), DOWN -> counter-clockwise (dir = false)
+    if (upPressed && !downPressed) {
+      // clockwise
+      if (!isRunning || !lastDir) {
+        stepper.setDirection(true);
+        stepper.start();
+        isRunning = true;
+        lastDir = true;
+      }
+    } else if (downPressed && !upPressed) {
+      // counter-clockwise
+      if (!isRunning || lastDir) {
+        stepper.setDirection(false);
+        stepper.start();
+        isRunning = true;
+        lastDir = false;
+      }
+    } else {
+      // neither or both pressed -> stop
+      if (isRunning) {
+        stepper.stop();
+        isRunning = false;
+      }
     }
+    vTaskDelay(pdMS_TO_TICKS(100));
+  }
 }
 
 void setup() {
-  Serial.begin(115200);
-  delay(1000);
-  Serial.println("Serial initialized");
 
-  neopixel.begin();
-  neopixel.setBrightness(neopixel_brightness);
-  neopixel.show();
+  init_board();
 
   xTaskCreatePinnedToCore(
     heartbeat_task,
