@@ -68,7 +68,7 @@ void StepperDrv::stepBlocking(uint32_t steps, float rpm) {
     setRPM(rpm);
   }
   if (!_enabled) {
-    log_warn(SYS_TAG, "stepBlocking called while stepper disabled");
+    LOG_INFO(SYS_TAG, "stepBlocking called while stepper disabled");
     return;
   }
 

@@ -21,11 +21,11 @@ void led_update_heartbeat() {
   static bool onoff = false;
   onoff = !onoff;
   onoff ? led_show_color(0, 255, 0) : led_show_color(0, 0, 0);
-  log_debug(SYS_TAG,"Heartbeat LED %s\n", onoff ? "ON" : "OFF");
+  LOG_DEBUG(SYS_TAG, "Heartbeat LED " << (onoff ? "ON" : "OFF"));
 }
 
 void init_board() {
   Serial.begin(115200);
   delay(1000);
-  logprintf("init board\r\n");
+  LOG_INFO(SYS_TAG,"init board\r\n");
 }
